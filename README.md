@@ -77,3 +77,28 @@ npm run dev
 - 各模块的校验和状态流转位于对应的服务文件中。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 词表归因（重叠命中发布规则）
+
+在 18 个通用模块之外，新增了「词表按次发布 → 打分出归因回执 → 低分入复核待办 →
+领取/回交版本校验 → 回执永久可查可复算」子系统：
+
+- 后端：`backend/app/attribution/`（引擎、仓库、服务、路由），接口前缀
+  `/api/attribution/*`，并提供 `/api/keyword-releases`、`/api/keyword-receipts`、
+  `/api/keyword-scores`、`/api/score-notices`、`/api/review-tasks` 等业务别名；
+  契约见 `backend/ATTRIBUTION_API.md`，交互页面为前端路由 `/attribution`
+  （侧边栏「词表归因」，`frontend/src/views/AttributionView.vue`）。
+- 首次启动自动播种历史原词表 `KW-V1`：`退货`（40）与 `退货退款`（60）同时命中，
+  发布口径 `longest_span`（重叠只计最长，短词留痕），低分阈值 70。
+- 关键保证：重叠计分只认同一次发布的口径；回执冻结当时词/得分/原文位置，
+  词表撤回后仍可查、可复算；复核回交强制分数与解释同一张回执、同一版词表，
+  跨版本拼接拒绝；换新版解释的申请拒绝并留痕；不同段落的独立命中按段落/句子/偏移分别定位。
+
+核对方式：
+
+```bash
+cd backend
+PYTHONPATH=. .venv/bin/python -m unittest discover -s tests -v   # 12 项单元测试
+./scripts/run_scenario_checks.sh 8011                              # 四场景 43 项 HTTP 断言
+```
+

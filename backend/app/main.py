@@ -5,14 +5,17 @@
 """
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
+from app.attribution.router import router as attribution_router
+from app.attribution.service import DomainError
 from app.config import settings
 from app.routers import ROUTERS
 from app.store import store
 
-app = FastAPI(title="案例归因台", version="1.0.0")
+app = FastAPI(title="案例归因台", version="1.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -21,6 +24,16 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(DomainError)
+async def domain_error_handler(request: Request, exc: DomainError) -> JSONResponse:
+    """领域错误统一为 {ok:false, code, message}，状态码按错误类型给出。"""
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"ok": False, "code": exc.code, "message": exc.message},
+    )
+
 
 @app.get("/api/health")
 def health() -> dict[str, object]:
@@ -34,7 +47,11 @@ def overview() -> dict[str, object]:
     return store.overview()
 
 
-# 资源路由含 /api/{module}，必须放在 health / overview 之后注册，
+# 词表归因路由含 /api/keyword-releases、/api/review-tasks 等单段别名，
+# 必须先于通用资源路由（/api/{module}）注册，避免被模块分派抢先匹配。
+app.include_router(attribution_router)
+
+# 资源路由含 /api/{module}，必须放在 health / overview / 归因路由之后注册，
 # 否则固定路径会被动态路径抢先匹配。
 for module in ROUTERS:
     app.include_router(module.router)
